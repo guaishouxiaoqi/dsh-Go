@@ -5,7 +5,7 @@
 以 `ae4b0564d73e17d8c134c8d84bf05f367feca995` 补充第 2 节配对存在性与后端选择，
 其余章节保留已有范围。它描述原生接口与实现边界；
 **不是已完成 Dart 设置页、Apple 编译或真机验收的声明**。本轮不改
-`app/lib/ui/`、`app/lib/l10n/`，也不改变 Android/OHOS 的接口行为。
+Android/OHOS 的接口行为；本轮补充既有 iOS 手机连接页的 DDI 下载与挂载入口及对应文案。
 
 ## 1. 主线需要接入的入口
 
@@ -28,8 +28,9 @@
 | `setEnabled` | `{enabled: bool}` | 本机开发者连接，默认 false；开启需前台原生确认及有效记录，关闭使当前任务/连接失效 |
 | `setXCTestEnabled` | `{enabled: bool}` | XCTest 增强，默认 false；开启需独立原生说明确认，提醒某些 App 可能要求重登或拒绝；不自动安装 helper |
 | `setAppBackend` | `{app: bundleID, backend: 'automatic'|'coredevice'|'xctest'}` | 需前台；最多 512 条；`automatic` 删除该条规则；XCTest 必须已明确启用 |
-| `checkConnection` | 无 | 需连接开关；只检查已存在的服务，不自动下载或挂载 DDI，不启动屏幕共享/输入会话 |
-| `mountDDI` | 无 | 需前台另一次原生确认；按设备/服务选择固定资产，缺缓存时下载、核验、个性化并挂载；不抢占已有其他镜像 |
+| `checkConnection` | 无 | 需连接开关；只检查已存在的服务，不自动下载或挂载 DDI，不启动屏幕共享/输入会话；设备已有可用 DDI 时上报 `checks.ddiMounted = true` |
+| `downloadDDI` | 无 | 前台确认；不连 LocalDevVPN，按本机系统版本或上次挂载所需变体下载固定 SHA-256 镜像到缓存目录 |
+| `mountDDI` | 无 | 需前台另一次原生确认；已有可用 DDI 时直接复用并上报 `ddiMounted = true`；否则校验缓存（缺失时下载）并个性化挂载，不抢占已有不兼容镜像 |
 | `cancelPreparation` | 无 | 取消本次设置操作，只停止其自己的 native owner；旧取消不能停止新的任务 |
 | `restoreClipboard` | 可选 `{overwriteChanged: bool}`，默认 false | 原生要求用户先核对目标已完成或取消粘贴；只有明确覆盖选择才允许覆盖后来变化的剪贴板 |
 | `discardSavedClipboard` | 无 | 原生明确确认后只丢弃本进程保存的旧副本，不写当前系统剪贴板；没有隐含于“取消/暂不恢复” |
@@ -57,7 +58,7 @@
 | `connection.code` | `OK` 或 `ERR_PHONE_...`；`variant` 只可能是 `personalized` / `cryptex` |
 | `connected` | 此刻 native owner ready；设置检查结束会主动停止，因此它可能很快恢复 false |
 | `lastCheck` | 最近一次设置检查的 `{time, connection}` 快照；时间是 Unix 秒；不是常驻连接保证 |
-| `ddiCache` | `catalogId`, `downloading`, `verifiedThisProcess`；已校验缓存不等于已挂载 |
+| `ddiCache` | `catalogId`, `downloading`, `verifiedThisProcess`, `cachedVariants`, `readyToMount`；已校验缓存不等于已挂载 |
 | `operationPending` | 当前是否有设置操作，不能据此推断手机任务仍在运行 |
 | `progress` | 下载期间 `{stage:'downloading', completedBytes, totalBytes}`；结束/取消清空 |
 | `clipboard` | 仅下面的布尔状态，绝不显示或上传保存内容 |
@@ -90,7 +91,7 @@ Mac endpoint；不要把它解释为对这次失败的重试。
 界面文案建议：凭据状态显示“已保存配对记录，仍需检查连接”；旧桥字段显示
 “本地桥和配对记录已配置，尚未验证运行器就绪”。主线手机连接卡继续读取
 `dsh/phone_link` 的分阶段 `connection/checks`，不要用旧字段推断 CoreDevice。
-本包不实现 Dart 设置页；读取失败也不承诺解锁一定能修好，损坏记录仍需用户处理。
+本合同不试图定义整个 Dart 设置页；读取失败也不承诺解锁一定能修好，损坏记录仍需用户处理。
 
 剪贴板 map 的字段为 `pendingRestore`, `foregroundRequired`（true）、
 `memoryOnly`（true）、`pasteMayHaveBeenDispatched`, `restoreRequested`。
@@ -120,7 +121,9 @@ DDI catalog 固定为 `ddi-e2aaeac89ca8fa56c2fa1f144d182994e07a525b-v1`，
 资产来自固定提交的 [DeveloperDiskImage 镜像仓库](https://github.com/doronz88/DeveloperDiskImage/tree/e2aaeac89ca8fa56c2fa1f144d182994e07a525b)。
 UI 要如实说明这是第三方镜像仓库，并非 Apple 下载站。每个文件按固定字节数和
 SHA-256 校验，Swift 写入缓存及 native 实际读取各自核验；无“校验失败继续”。
-个性化请求走 Apple 服务。普通检查缺 DDI 时只返回需要准备，不自动挂载。
+个性化请求走 Apple 服务。普通检查只探测、不下载或挂载；设备已有可用 DDI 时上报
+`checks.ddiMounted = true`。`downloadDDI` 独立下载并校验缓存；`mountDDI` 优先复用
+设备已有可用 DDI，否则使用已校验缓存（缺失时下载）后个性化挂载，不抢占已有不兼容镜像。
 
 只有 iOS major 至少 27 且实际提供 `CryptexInstall` 服务时选择固定 Cryptex；
 其他路线要求 Personalized manifest 与设备 board/chip 匹配。这个保守选择
