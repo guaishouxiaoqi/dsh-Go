@@ -30,7 +30,11 @@ struct IOSPhoneOperation {
       allowed = ["query"]; try optionalString("query", limit: 256)
     case .open:
       allowed = ["app", "background"]
-      _ = try requiredString("app", limit: 256); try optionalBool("background")
+      let app = try requiredString("app", limit: 256)
+      guard !app.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        throw IOSPhoneOperationError(message: "参数 app 不能全为空白。")
+      }
+      try optionalBool("background")
     case .screen:
       allowed = ["image", "detail", "background"]
       try optionalBool("image"); try optionalBool("detail"); try optionalBool("background")

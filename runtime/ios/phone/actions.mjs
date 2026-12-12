@@ -17,8 +17,21 @@ const number = value => {
 export function actionFor(name, args) {
   switch (name) {
     case 'open': {
+      if (!args || typeof args !== 'object' || Array.isArray(args)) throw invalid('open 参数必须是对象。');
+      const allowed = new Set(['app', 'url', 'background']);
+      if (Object.keys(args).some(key => !allowed.has(key))) throw invalid('open 含有不支持的参数。');
+      const hasApp = Object.prototype.hasOwnProperty.call(args, 'app');
+      const hasUrl = Object.prototype.hasOwnProperty.call(args, 'url');
+      if (hasApp === hasUrl) throw invalid('open 必须且只能提供 app 或 url 其中一个。');
+      if (args.background !== undefined && typeof args.background !== 'boolean') {
+        throw invalid('background 必须是布尔值。');
+      }
       if (args.background === true) throw unsupported('iOS 没有后台屏。');
-      if (args.app !== undefined) return runner('open', { app: text(args.app, 'app', 256) });
+      if (hasApp) {
+        const app = text(args.app, 'app', 256);
+        if (!app.trim()) throw invalid('app 不能全为空白。');
+        return runner('open', { app });
+      }
       const value = text(args.url, 'url', 2048);
       let url;
       try { url = new URL(value); } catch { throw invalid('url 不是有效网址。'); }

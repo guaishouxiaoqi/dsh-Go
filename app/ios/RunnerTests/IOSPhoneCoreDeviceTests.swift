@@ -163,6 +163,40 @@ final class IOSPhoneCoreDeviceTests: XCTestCase {
     return value
   }
 
+  private func syntheticAppsReply(kind: String? = "apps", bytes: Data?) -> IOSPhoneCoreReply {
+    let metadata = IOSPhoneCoreReply.Metadata(outcome: "read", code: "OK", mayHaveActed: false,
+      cleanupConfirmed: true, contentType: "application/json", kind: kind,
+      width: nil, height: nil, interfaceOrientation: nil, nativeFrameId: nil, pid: nil,
+      foregroundVerified: nil)
+    return IOSPhoneCoreReply(status: 0, metadata: metadata, bytes: bytes)
+  }
+
+  func testAppsDiagnosticsIdentifyResponseProcessingStagesWithoutPayloadDetails() throws {
+    let valid = Data(#"{"apps":[{"name":"Synthetic Settings","id":"com.example.synthetic"}]}"#.utf8)
+    let parsed = try IOSPhoneCoreActions.parseApplications(syntheticAppsReply(bytes: valid))
+    XCTAssertEqual(parsed.count, 1)
+    XCTAssertEqual(parsed[0]["id"], "com.example.synthetic")
+
+    let cases: [(IOSPhoneCoreReply, IOSPhoneAppsDiagnosticStage)] = [
+      (syntheticAppsReply(kind: "screen", bytes: valid), .response),
+      (syntheticAppsReply(bytes: nil), .response),
+      (syntheticAppsReply(bytes: Data("{".utf8)), .json),
+      (syntheticAppsReply(bytes: Data("{}".utf8)), .payload),
+      (syntheticAppsReply(bytes: Data(#"{"apps":[{"name":"Synthetic Settings"}]}"#.utf8)), .entries),
+    ]
+    for (reply, stage) in cases {
+      XCTAssertThrowsError(try IOSPhoneCoreActions.parseApplications(reply)) { error in
+        guard let diagnostic = error as? IOSPhoneAppsDiagnostic else {
+          XCTFail("apps response error omitted its diagnostic stage")
+          return
+        }
+        XCTAssertEqual(diagnostic.stage, stage)
+        XCTAssertTrue(diagnostic.message.hasPrefix("ERR_PHONE_APPS_STAGE_"))
+        XCTAssertFalse(diagnostic.message.contains("Synthetic Settings"))
+      }
+    }
+  }
+
   func testInlineReadyBeforeStartReturnsBindsTheSameHandle() async throws {
     let value = try await readyFixture()
     XCTAssertEqual(value.native.launches.count, 1)

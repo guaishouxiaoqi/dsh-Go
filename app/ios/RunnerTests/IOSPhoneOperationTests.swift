@@ -69,6 +69,18 @@ final class IOSPhoneOperationTests: XCTestCase {
     XCTAssertThrowsError(try plan("type", ["screen": "s1", "id": 1, "text": "synthetic", "replace": false]))
   }
 
+  func testOpenNativePlanRequiresOnlyANonblankAppTarget() throws {
+    XCTAssertNoThrow(try plan("open", ["app": "com.example.synthetic"]))
+    XCTAssertNoThrow(try plan("open", ["app": "Synthetic App"]))
+    let invalidParameters: [[String: Any]] = [
+      [:], ["app": "   "], ["app": NSNull()], ["url": "https://example.invalid"],
+      ["app": "com.example.synthetic", "url": "https://example.invalid"],
+    ]
+    for parameters in invalidParameters {
+      XCTAssertThrowsError(try plan("open", parameters))
+    }
+  }
+
   func testBooleanFlagsRejectNumbersStringsAndNull() throws {
     let fields: [(String, [String: Any], String)] = [
       ("screen", [:], "image"), ("screen", [:], "detail"), ("screen", [:], "background"),

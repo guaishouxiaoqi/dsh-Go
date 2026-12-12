@@ -115,6 +115,27 @@ test('supported actions are fixed public API operations, not arbitrary URL/inten
   assert.throws(() => actionFor('intent', { kind: 'dial', number: '*123#' }));
   assert.throws(() => actionFor('clipboard', { set: 'x', get: true }));
 });
+test('open requires exactly one target and validates optional fields before native dispatch', async t => {
+  const { bridge, post, execution } = await fixture(t);
+  const invalidArguments = [
+    {},
+    { app: 'com.apple.Preferences', url: 'https://example.com' },
+    { app: 'com.apple.Preferences', background: 'false' },
+    { url: 'https://example.com', extra: true },
+    { app: '   ' },
+  ];
+  for (const args of invalidArguments) {
+    assert.throws(() => actionFor('open', args), error => error.code === 'ERR_IOS_PHONE_ARGUMENTS');
+    assert.equal((await bridge.call('open', args, execution)).isError, true);
+  }
+  assert.throws(() => actionFor('open', { url: 'https://example.com', background: true }),
+    error => error.code === 'ERR_IOS_PHONE_UNSUPPORTED');
+  assert.deepEqual(actionFor('open', { app: 'com.apple.Preferences', background: false }),
+    { kind: 'runner-call', method: 'open', params: '{"app":"com.apple.Preferences"}' });
+  assert.deepEqual(actionFor('open', { url: 'https://example.com', background: false }),
+    { kind: 'open', url: 'https://example.com/' });
+  assert.equal((await post('/claim')).body.request, null);
+});
 test('owner must follow rc.4 Agent.session.id; exact payload is snapshotted and close retires it', async t => {
   const { bridge, post, execution } = await fixture(t);
   const rejected = await bridge.call('clipboard', { set: 'x' }, { ...execution, agent: { sessionId: 'obsolete-shape' } });

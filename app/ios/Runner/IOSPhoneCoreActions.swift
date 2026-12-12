@@ -1,6 +1,22 @@
 import Foundation
 import UIKit
 
+enum IOSPhoneAppsDiagnosticStage: String, Equatable {
+  case request, response, json, payload, entries, render
+}
+
+struct IOSPhoneAppsDiagnostic: Error {
+  let stage: IOSPhoneAppsDiagnosticStage
+  let code: String
+  let mayHaveActed: Bool
+
+  init(stage: IOSPhoneAppsDiagnosticStage, code: String, mayHaveActed: Bool = false) {
+    self.stage = stage; self.code = code; self.mayHaveActed = mayHaveActed
+  }
+
+  var message: String { "ERR_PHONE_APPS_STAGE_\(stage.rawValue.uppercased()): \(code)" }
+}
+
 /// The tool-facing half of CoreDevice. It owns observations and one approved
 /// plan, not a second tunnel. All service traffic uses IOSPhoneCoreDevice.
 @MainActor
@@ -111,7 +127,9 @@ final class IOSPhoneCoreActions {
           return "\(name) · \(id)"
         }.sorted()
         let text = lines.isEmpty ? "没有找到匹配的可启动应用。" : lines.joined(separator: "\n")
-        guard text.utf8.count <= 240 * 1024 else { throw IOSPhoneScreenError.limit }
+        guard text.utf8.count <= 240 * 1024 else {
+          throw IOSPhoneAppsDiagnostic(stage: .render, code: "ERR_PHONE_APPS_RESULT_TOO_LARGE")
+        }
         return .success(text)
       }
 
@@ -198,7 +216,10 @@ final class IOSPhoneCoreActions {
       screen.invalidate(); latestToken = nil
       if let clipboardLease = execution.clipboardLease { IOSPhoneClipboard.shared.requestRestore(clipboardLease) }
       let message: String
-      if let failure = error as? IOSPhoneCoreFailure {
+      if let failure = error as? IOSPhoneAppsDiagnostic {
+        execution.mayHaveActed = execution.mayHaveActed || failure.mayHaveActed
+        message = failure.message
+      } else if let failure = error as? IOSPhoneCoreFailure {
         execution.mayHaveActed = execution.mayHaveActed || failure.mayHaveActed
         message = failure.code
       } else if let failure = error as? IOSPhoneScreenError { message = failure.code }
@@ -354,15 +375,54 @@ final class IOSPhoneCoreActions {
   }
 
   private func applications(_ execution: Execution, current: @escaping () -> Bool) async throws -> [[String: String]] {
-    let reply = try await send(["op": "apps"], execution, current: current)
-    guard reply.metadata.kind == "apps", let data = reply.bytes, data.count <= 1024 * 1024,
-      let value = try? JSONDecoder().decode([String: [[String: String]]].self, from: data),
-      let apps = value["apps"], apps.count <= 4096,
-      apps.allSatisfy({ item in
-        guard let name = item["name"], !name.isEmpty, name.utf8.count <= 512,
-          let id = item["id"], id.utf8.count <= 255 else { return false }
-        return PhoneRunnerAppCatalog.bundleID(for: id) == id
-      }) else { throw IOSPhoneCoreFailure(code: "ERR_PHONE_CORE_PROTOCOL") }
+    let reply: IOSPhoneCoreReply
+    do {
+      reply = try await send(["op": "apps"], execution, current: current)
+    } catch let failure as IOSPhoneCoreFailure {
+      throw IOSPhoneAppsDiagnostic(stage: .request, code: failure.code, mayHaveActed: failure.mayHaveActed)
+    } catch let failure as IOSPhoneScreenError {
+      throw IOSPhoneAppsDiagnostic(stage: .request, code: failure.rawValue)
+    } catch {
+      throw IOSPhoneAppsDiagnostic(stage: .request, code: "ERR_PHONE_APPS_REQUEST")
+    }
+    return try Self.parseApplications(reply)
+  }
+
+  static func parseApplications(_ reply: IOSPhoneCoreReply) throws -> [[String: String]] {
+    guard reply.metadata.kind == "apps" else {
+      throw IOSPhoneAppsDiagnostic(stage: .response, code: "ERR_PHONE_APPS_WRONG_RESPONSE_KIND")
+    }
+    guard let data = reply.bytes else {
+      throw IOSPhoneAppsDiagnostic(stage: .response, code: "ERR_PHONE_APPS_RESPONSE_BODY_MISSING")
+    }
+    guard data.count <= 1024 * 1024 else {
+      throw IOSPhoneAppsDiagnostic(stage: .response, code: "ERR_PHONE_APPS_RESPONSE_TOO_LARGE")
+    }
+    let root: Any
+    do {
+      root = try JSONSerialization.jsonObject(with: data)
+    } catch {
+      throw IOSPhoneAppsDiagnostic(stage: .json, code: "ERR_PHONE_APPS_INVALID_JSON")
+    }
+    guard let payload = root as? [String: Any], let values = payload["apps"] as? [Any] else {
+      throw IOSPhoneAppsDiagnostic(stage: .payload, code: "ERR_PHONE_APPS_LIST_MISSING")
+    }
+    guard values.count <= 4096, values.allSatisfy({ $0 is [String: Any] }) else {
+      throw IOSPhoneAppsDiagnostic(stage: .entries, code: "ERR_PHONE_APPS_ENTRIES_INVALID")
+    }
+    let decoded: [String: [[String: String]]]
+    do {
+      decoded = try JSONDecoder().decode([String: [[String: String]]].self, from: data)
+    } catch {
+      throw IOSPhoneAppsDiagnostic(stage: .entries, code: "ERR_PHONE_APPS_ENTRY_SCHEMA_INVALID")
+    }
+    guard let apps = decoded["apps"], apps.allSatisfy({ item in
+      guard let name = item["name"], !name.isEmpty, name.utf8.count <= 512,
+        let id = item["id"], id.utf8.count <= 255 else { return false }
+      return PhoneRunnerAppCatalog.bundleID(for: id) == id
+    }) else {
+      throw IOSPhoneAppsDiagnostic(stage: .entries, code: "ERR_PHONE_APPS_ENTRY_INVALID")
+    }
     return apps
   }
 

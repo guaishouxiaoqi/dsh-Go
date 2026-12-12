@@ -158,6 +158,11 @@ session；暂停、结束、配对/设置 generation 变化会使当前使用失
 
 ## 5. 屏幕与输入合同
 
+CoreDevice `apps` 失败返回 `ERR_PHONE_APPS_STAGE_*`，阶段为 `REQUEST`、`RESPONSE`、
+`JSON`、`PAYLOAD`、`ENTRIES` 或 `RENDER`；诊断只含稳定错误码，不回显应用条目。
+`open` 必须且只能提供 `app` 或 `url`；`url` 仅支持无内嵌凭据的 HTTP/HTTPS，`background`
+必须是布尔值且 `true` 不支持，未知参数拒绝；应用目标还会在原生层复核。
+
 | 场景 | 实现约束 |
 | --- | --- |
 | CoreDevice 读屏 | 优先直接 capture 服务；较早系统通过同一 owner/RSD 的 Instruments DVT 截图，不启动 XCTest。随后本机 Vision OCR，最多 200 个文字元素/约 24 KiB；OCR 框是文字框，不是系统可交互元素树 |
