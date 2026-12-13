@@ -160,7 +160,7 @@ session；暂停、结束、配对/设置 generation 变化会使当前使用失
 
 CoreDevice `apps` 失败返回 `ERR_PHONE_APPS_STAGE_*`，阶段为 `REQUEST`、`RESPONSE`、
 `JSON`、`PAYLOAD`、`ENTRIES` 或 `RENDER`；诊断只含稳定错误码，不回显应用条目。
-`open` 必须且只能提供 `app` 或 `url`；`url` 仅支持无内嵌凭据的 HTTP/HTTPS，`background`
+`open` 的 `app` 与 `url` 中必须且只能有一个非空目标；空字符串视为未提供。`url` 仅支持无内嵌凭据的 HTTP/HTTPS，`background`
 必须是布尔值且 `true` 不支持，未知参数拒绝；应用目标还会在原生层复核。
 
 | 场景 | 实现约束 |

@@ -20,19 +20,25 @@ export function actionFor(name, args) {
       if (!args || typeof args !== 'object' || Array.isArray(args)) throw invalid('open 参数必须是对象。');
       const allowed = new Set(['app', 'url', 'background']);
       if (Object.keys(args).some(key => !allowed.has(key))) throw invalid('open 含有不支持的参数。');
-      const hasApp = Object.prototype.hasOwnProperty.call(args, 'app');
-      const hasUrl = Object.prototype.hasOwnProperty.call(args, 'url');
+      const target = (key, max) => {
+        if (!Object.prototype.hasOwnProperty.call(args, key)) return undefined;
+        const value = args[key];
+        return value === '' ? '' : text(value, key, max);
+      };
+      const app = target('app', 256);
+      const urlTarget = target('url', 2048);
+      const hasApp = app !== undefined && app.length > 0;
+      const hasUrl = urlTarget !== undefined && urlTarget.length > 0;
       if (hasApp === hasUrl) throw invalid('open 必须且只能提供 app 或 url 其中一个。');
       if (args.background !== undefined && typeof args.background !== 'boolean') {
         throw invalid('background 必须是布尔值。');
       }
       if (args.background === true) throw unsupported('iOS 没有后台屏。');
       if (hasApp) {
-        const app = text(args.app, 'app', 256);
         if (!app.trim()) throw invalid('app 不能全为空白。');
         return runner('open', { app });
       }
-      const value = text(args.url, 'url', 2048);
+      const value = urlTarget;
       let url;
       try { url = new URL(value); } catch { throw invalid('url 不是有效网址。'); }
       if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {

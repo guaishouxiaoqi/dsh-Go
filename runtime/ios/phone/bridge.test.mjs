@@ -119,7 +119,11 @@ test('open requires exactly one target and validates optional fields before nati
   const { bridge, post, execution } = await fixture(t);
   const invalidArguments = [
     {},
+    { app: '', url: '' },
+    { app: '' },
+    { url: '' },
     { app: 'com.apple.Preferences', url: 'https://example.com' },
+    { app: 7, url: 'https://example.com' },
     { app: 'com.apple.Preferences', background: 'false' },
     { url: 'https://example.com', extra: true },
     { app: '   ' },
@@ -134,6 +138,17 @@ test('open requires exactly one target and validates optional fields before nati
     { kind: 'runner-call', method: 'open', params: '{"app":"com.apple.Preferences"}' });
   assert.deepEqual(actionFor('open', { url: 'https://example.com', background: false }),
     { kind: 'open', url: 'https://example.com/' });
+  assert.deepEqual(actionFor('open', { app: '汽水音乐', background: false, url: '' }),
+    { kind: 'runner-call', method: 'open', params: '{"app":"汽水音乐"}' });
+  assert.deepEqual(actionFor('open', { app: '', url: 'https://example.com', background: false }),
+    { kind: 'open', url: 'https://example.com/' });
+
+  const waiting = bridge.call('open', { app: '汽水音乐', background: false, url: '' }, execution);
+  const { request } = (await post('/claim')).body;
+  assert.deepEqual(request.action, { kind: 'runner-call', method: 'open', params: '{"app":"汽水音乐"}' });
+  assert.equal((await post('/begin', { id: request.id })).status, 200);
+  assert.equal((await post('/result', { id: request.id, text: 'ok', isError: false })).status, 200);
+  assert.equal((await waiting).isError, false);
   assert.equal((await post('/claim')).body.request, null);
 });
 test('owner must follow rc.4 Agent.session.id; exact payload is snapshotted and close retires it', async t => {
