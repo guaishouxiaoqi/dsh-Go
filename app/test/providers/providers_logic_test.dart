@@ -75,6 +75,20 @@ void main() {
       expect(providerHeadersError(const [MapEntry('UsEr-AgEnT', 'override')]), 'User-Agent 由引擎设置，请移除此请求头');
     });
 
+    test('allows a manually entered User-Agent only for the Xingchi test route', () {
+      const headers = [MapEntry('User-Agent', 'manual-test-value')];
+      expect(providerAllowsUserAgentOverride('custom-xingchiapi'), isTrue);
+      expect(providerAllowsUserAgentOverride('custom-another-gateway'), isFalse);
+      expect(
+        providerHeadersError(headers, allowUserAgentOverride: providerAllowsUserAgentOverride('custom-xingchiapi')),
+        isNull,
+      );
+      expect(
+        providerHeadersError(headers, allowUserAgentOverride: providerAllowsUserAgentOverride('custom-another-gateway')),
+        'User-Agent 由引擎设置，请移除此请求头',
+      );
+    });
+
     test('rejects values that the Fetch client cannot send', () {
       for (final value in ['line\nbreak', 'line\rbreak', 'nul\x00', 'control\x01', 'delete\x7f', '汉']) {
         expect(providerHeadersError([MapEntry('X-Test', value)]), isNotNull);

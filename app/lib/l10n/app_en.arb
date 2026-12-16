@@ -2697,7 +2697,7 @@
   "engineProviderRejectedConfig": "The engine rejected some settings",
   "engineProviderConnection": "Connection",
   "engineProviderHeaders": "Request headers (optional)",
-  "engineProviderHeadersWarning": "Headers are saved in plain text and aren’t redacted from logs. Use API Key or a credential reference for secrets.",
+  "engineProviderHeadersWarning": "Headers are saved in plain text and aren’t redacted from logs. For custom-xingchiapi only, you may manually add a User-Agent header; nothing is prefilled and it is sent only on that route. Use API Key or a credential reference for secrets.",
   "engineProviderHeaderName": "Name",
   "engineProviderHeaderValue": "Value",
   "engineProviderHeaderAdd": "Add header",

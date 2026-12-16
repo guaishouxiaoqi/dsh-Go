@@ -226,7 +226,7 @@
   "engineProviderRejectedConfig": "引擎拒绝了部分配置",
   "engineProviderConnection": "连接",
   "engineProviderHeaders": "请求头（可选）",
-  "engineProviderHeadersWarning": "请求头以明文保存且不做日志脱敏；敏感凭据请改用 API Key 或凭据引用。",
+  "engineProviderHeadersWarning": "请求头以明文保存且不做日志脱敏。仅 custom-xingchiapi 可手动添加 User-Agent；不会预填名称或值，且只随该渠道请求发送。敏感凭据请改用 API Key 或凭据引用。",
   "engineProviderHeaderName": "名称",
   "engineProviderHeaderValue": "值",
   "engineProviderHeaderAdd": "添加请求头",

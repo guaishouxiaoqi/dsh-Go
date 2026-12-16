@@ -21,7 +21,7 @@ const { SettingsForms } = await load('dsh-settings');
 const descriptor = TYPERT.invocations.find(item => item.method === 'discoverModels');
 const route = 'custom-header-fixture';
 
-async function fixture(t, { headers = {}, api = 'openai-completions', requiredHeader } = {}) {
+async function fixture(t, { headers = {}, api = 'openai-completions', providerId = route, requiredHeader } = {}) {
   const received = [];
   const server = createServer(async (request, response) => {
     const body = Buffer.concat(await Array.fromAsync(request)).toString('utf8');
@@ -48,7 +48,7 @@ async function fixture(t, { headers = {}, api = 'openai-completions', requiredHe
   t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
   const baseURL = `http://127.0.0.1:${server.address().port}/v1`;
   let profiles = {
-    [route]: { api, baseURL, headers, apiKeyEnv: 'FIXTURE_API_KEY', models: [{ id: 'fixture-model' }] },
+    [providerId]: { api, baseURL, headers, apiKeyEnv: 'FIXTURE_API_KEY', models: [{ id: 'fixture-model' }] },
   };
   const service = Object.create(LlmRuntime.prototype);
   service.discoveries = new Map();
@@ -227,6 +227,21 @@ test('stored custom headers reach actual inference and attribution still wins', 
   assert(sent);
   assert.equal(sent.headers['x-opencode-session'], 'saved-route');
   assert.equal(sent.headers['user-agent'], attributionHeaders()['user-agent']);
+  assert.equal(sent.headers.authorization, 'Bearer fixture-key');
+});
+
+test('custom-xingchiapi sends its explicit profile User-Agent without changing other attribution headers', async t => {
+  const provider = 'custom-xingchiapi';
+  const f = await fixture(t, { providerId: provider, headers: { 'user-agent': 'manual-xingchi-test-agent' } });
+  const discovered = await f.discover({ provider, baseURL: f.baseURL });
+  assert.equal(discovered[0].id, 'fixture-model');
+  assert.equal(f.received[0].headers['user-agent'], 'manual-xingchi-test-agent');
+  const chunks = await Array.fromAsync(f.adapter.stream({ provider, model: 'fixture-model',
+    tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: 'synthetic Xingchi test' }] }] }));
+  assert.equal(chunks.at(-1).reason.kind, 'stop');
+  const sent = f.received.find(item => item.path === '/v1/chat/completions');
+  assert(sent);
+  assert.equal(sent.headers['user-agent'], 'manual-xingchi-test-agent');
   assert.equal(sent.headers.authorization, 'Bearer fixture-key');
 });
 

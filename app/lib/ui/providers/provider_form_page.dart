@@ -83,13 +83,22 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
   late List<ProviderModelSpec> _models = [...?widget.existing?.models];
   late final _headers = [
     for (final entry in (widget.existing?.headers ?? const <String, String>{}).entries)
-      _HeaderDraft(entry.key, entry.value, locked: isReservedProviderHeader(entry.key)),
+      _HeaderDraft(
+        entry.key,
+        entry.value,
+        locked: isReservedProviderHeader(
+          entry.key,
+          allowUserAgentOverride: providerAllowsUserAgentOverride(widget.existing?.id ?? ''),
+        ),
+      ),
   ];
   bool _headersOpen = false;
 
   /// The provider being edited; set after a create whose key failed, so the
   /// next 「保存」 only retries what is missing.
   late CustomProvider? _editing = widget.existing;
+
+  bool get _allowsUserAgentOverride => providerAllowsUserAgentOverride(_editing?.id ?? '');
 
   bool _obscure = true;
   bool _saving = false;
@@ -134,7 +143,7 @@ class _ProviderFormPageState extends ConsumerState<ProviderFormPage> with FieldP
     return providerHeadersError([
       for (final header in _headers)
         if (!header.locked) MapEntry(header.name, header.value),
-    ]);
+    ], allowUserAgentOverride: _allowsUserAgentOverride);
   }
 
   Map<String, String>? _headersForRequest() {

@@ -234,12 +234,18 @@ class ProviderDraft {
 
 // ── Validation ───────────────────────────────────────────────────────────────
 
-/// The engine supplies request attribution; the form does not edit it.
-bool isReservedProviderHeader(String name) => name.toLowerCase() == 'user-agent';
+/// Route that may manually override the engine's User-Agent for local testing.
+const xingchiHeaderTestProviderId = 'custom-xingchiapi';
+
+bool providerAllowsUserAgentOverride(String providerId) => providerId == xingchiHeaderTestProviderId;
+
+/// The engine supplies request attribution everywhere except the explicit Xingchi test route.
+bool isReservedProviderHeader(String name, {bool allowUserAgentOverride = false}) =>
+    name.toLowerCase() == 'user-agent' && !allowUserAgentOverride;
 
 /// HTTP field names and values accepted by the engine's Fetch client.
 /// Empty rows are ignored; empty values are valid. Names are case-insensitive.
-String? providerHeadersError(Iterable<MapEntry<String, String>> rows) {
+String? providerHeadersError(Iterable<MapEntry<String, String>> rows, {bool allowUserAgentOverride = false}) {
   final names = <String>{};
   for (final row in rows) {
     final name = row.key.trim();
@@ -247,7 +253,9 @@ String? providerHeadersError(Iterable<MapEntry<String, String>> rows) {
     if (!RegExp(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$").hasMatch(name)) {
       return appL10n.engineProviderHeaderInvalidName;
     }
-    if (isReservedProviderHeader(name)) return appL10n.engineProviderHeaderReserved;
+    if (isReservedProviderHeader(name, allowUserAgentOverride: allowUserAgentOverride)) {
+      return appL10n.engineProviderHeaderReserved;
+    }
     if (!names.add(name.toLowerCase())) return appL10n.engineProviderHeaderDuplicate;
     if (row.value.codeUnits.any((unit) => unit != 9 && (unit < 32 || unit == 127 || unit > 255))) {
       return appL10n.engineProviderHeaderInvalidValue;
